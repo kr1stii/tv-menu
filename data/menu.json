@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-12T11:41:23.519Z",
+ "updated": "2026-12-12T11:41:25.335Z",
  "dishes": [
   {
    "id": "s1",
@@ -16,7 +16,7 @@
    "item": "Sallatë greke",
    "description": "Domate · kastravec · djathë i bardhë",
    "price": "600 L",
-   "today": false,
+   "today": true,
    "soldOut": false
   },
   {
