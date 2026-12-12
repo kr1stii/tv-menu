@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-12T11:40:47.740Z",
+ "updated": "2026-12-12T11:40:49.167Z",
  "dishes": [
   {
    "id": "s1",
@@ -16,7 +16,7 @@
    "item": "Sallatë greke",
    "description": "Domate · kastravec · djathë i bardhë",
    "price": "600 L",
-   "today": true,
+   "today": false,
    "soldOut": false
   },
   {
@@ -25,7 +25,7 @@
    "item": "Levrek në skarë",
    "description": "Me patate me limon",
    "price": "1400 L",
-   "today": true,
+   "today": false,
    "soldOut": false
   },
   {
