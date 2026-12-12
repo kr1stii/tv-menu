@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-12T11:40:31.627Z",
+ "updated": "2026-12-12T11:40:38.331Z",
  "dishes": [
   {
    "id": "s1",
@@ -44,7 +44,7 @@
    "description": "",
    "price": "400 L",
    "today": true,
-   "soldOut": false
+   "soldOut": true
   }
  ]
 }
