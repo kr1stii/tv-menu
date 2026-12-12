@@ -2,7 +2,10 @@
 <html lang="sq">
 <head>
 <meta charset="utf-8">
-<base target="_top">
+<title>FAME · Menuja</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="apple-mobile-web-app-title" content="FAME Menu">
+<meta name="theme-color" content="#1e413b">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -41,12 +44,17 @@
   .del { background: #fde8e6; color: #c0392b; }
   .bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 12px 24px; background: #f5f2ee; display: flex; gap: 8px; }
   .bar .btn { flex: 1; padding: 12px; background: #fff; color: #444; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+  .login { background:#fff; border-radius:12px; padding:18px; margin-top:10px; }
+  .login p { color:#555; font-size:15px; line-height:1.45; margin:0 0 10px; }
+  .login input { width:100%; font-size:16px; padding:12px; border:1px solid #ddd; border-radius:8px; margin:6px 0 12px; }
+  .login .btn { width:100%; padding:13px; font-size:16px; }
+  .logout { background:none; border:0; color:#a9b8a8; font-size:13px; float:right; margin-top:4px; }
   #toast { position: fixed; left: 50%; top: 110px; transform: translateX(-50%); background: #222; color: #fff; padding: 8px 14px; border-radius: 20px; font-size: 14px; display: none; z-index: 5; }
 </style>
 </head>
 <body>
 <header>
-  <h1>FAME · MENUJA</h1>
+  <h1>FAME · MENUJA <button class="logout" onclick="logout()" id="logoutBtn" style="display:none">Dil</button></h1>
   <div class="tabs">
     <button id="tab-today" class="on" onclick="show('today')">Sot</button>
     <button id="tab-dishes" onclick="show('dishes')">Të gjitha pjatat</button>
@@ -58,16 +66,106 @@
 
 <script>
 var dishes = [], tab = 'today', editing = null;
-var isApps = typeof google !== 'undefined' && google.script;
+var REPO = 'kr1stii/tv-menu', PATH = 'data/menu.json';
+var API = 'https://api.github.com/repos/' + REPO + '/contents/' + PATH;
+var token = localStorage.getItem('fameToken') || '', sha = null, busy = false, queue = [];
 
-function call(fn, args, msg) {
-  toast('Duke ruajtur…');
-  if (!isApps) { setTimeout(function () { dishes = window.__mock[fn].apply(null, args); done(msg); }, 150); return; }
-  var r = google.script.run.withSuccessHandler(function (d) { dishes = d; done(msg); })
-    .withFailureHandler(function (e) { toast('Gabim: ' + e.message, 4000); });
-  r[fn].apply(r, args);
+function b64enc(str) { return btoa(unescape(encodeURIComponent(str))); }
+function b64dec(str) { return decodeURIComponent(escape(atob(str.replace(/\s/g, '')))); }
+
+function gh(method, body) {
+  return fetch(API + (method === 'GET' ? '?ref=main&t=' + Date.now() : ''), {
+    method: method, cache: 'no-store',
+    headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json' },
+    body: body ? JSON.stringify(body) : undefined
+  }).then(function (r) {
+    if (r.status === 401 || r.status === 403) throw new Error('auth');
+    if (r.status === 404 && method === 'GET') return null;
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  });
 }
-function done(msg) { render(); toast(msg || 'U ruajt – TV përditësohet për ~15 sek'); }
+
+function fetchMenu() {
+  return gh('GET').then(function (f) {
+    if (!f) { sha = null; return []; }
+    sha = f.sha;
+    var data = JSON.parse(b64dec(f.content));
+    return data.dishes || [];
+  });
+}
+
+function saveMenu(list, msg, tries) {
+  tries = tries || 0;
+  var body = { message: 'Menu: ' + msg, branch: 'main',
+    content: b64enc(JSON.stringify({ updated: new Date().toISOString(), dishes: list }, null, 1)) };
+  if (sha) body.sha = sha;
+  return gh('PUT', body).then(function (res) { sha = res.content.sha; })
+    .catch(function (e) {
+      if (tries < 2 && /HTTP 409|HTTP 422/.test(e.message)) return fetchMenu().then(function () { return saveMenu(list, msg, tries + 1); });
+      throw e;
+    });
+}
+
+// Apply a change to the list, show it at once, then save to GitHub.
+function call(fn, args, msg) {
+  ops[fn].apply(null, args);
+  render();
+  queue.push(msg);
+  if (!busy) flush();
+}
+function flush() {
+  if (!queue.length) { busy = false; return; }
+  busy = true; var msg = queue.splice(0).join(', ');
+  toast('Duke ruajtur…', 10000);
+  saveMenu(dishes, msg).then(function () { toast(msg + ' – TV përditësohet për ~1 min'); flush(); })
+    .catch(function (e) {
+      busy = false; queue = [];
+      if (e.message === 'auth') { toast('Kodi i hyrjes nuk punon. Futeni përsëri.', 4000); logout(); }
+      else toast('Nuk u ruajt (interneti?). Provoni përsëri.', 4000);
+    });
+}
+
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+var ops = {
+  setFlag: function (id, f, v) { dishes.forEach(function (d) { if (d.id === id) { d[f] = v; if (f === 'today' && !v) d.soldOut = false; } }); },
+  saveDish: function (d) {
+    var price = String(d.price || '');
+    if (d.id) dishes.forEach(function (x) { if (x.id === d.id) { x.item = d.item; x.section = d.section; x.description = d.description; x.price = price; } });
+    else dishes.push({ id: uid(), section: d.section, item: d.item, description: d.description, price: price, today: false, soldOut: false });
+  },
+  deleteDish: function (id) { dishes = dishes.filter(function (d) { return d.id !== id; }); },
+  newDay: function (clear) { dishes.forEach(function (d) { d.soldOut = false; if (clear) d.today = false; }); }
+};
+
+function showLogin() {
+  document.getElementById('logoutBtn').style.display = 'none';
+  document.querySelector('.tabs').style.display = 'none';
+  document.getElementById('bar').style.display = 'none';
+  document.getElementById('main').innerHTML = '<div class="login"><p><b>Mirë se vini!</b> Ky aplikacion ruan menunë në GitHub-in tuaj dhe televizori e lexon prej andej.</p>' +
+    '<p>Ngjisni këtu <b>kodin e hyrjes</b> (GitHub token). Duhet vetëm një herë në këtë telefon.</p>' +
+    '<input id="tok" type="password" autocomplete="off" placeholder="github_pat_…">' +
+    '<button class="btn save" onclick="login()">Hyr</button></div>';
+}
+function login() {
+  token = document.getElementById('tok').value.replace(/^\s+|\s+$/g, '');
+  if (!token) return;
+  toast('Duke kontrolluar…');
+  start();
+}
+function logout() { localStorage.removeItem('fameToken'); token = ''; showLogin(); }
+function start() {
+  fetchMenu().then(function (list) {
+    localStorage.setItem('fameToken', token);
+    dishes = list;
+    document.getElementById('logoutBtn').style.display = 'inline';
+    document.querySelector('.tabs').style.display = 'flex';
+    render(); toast('Gati');
+  }).catch(function (e) {
+    if (e.message === 'auth') { toast('Kodi i hyrjes nuk punon.', 4000); showLogin(); }
+    else { toast('Pa internet. Provoni përsëri.', 4000); document.getElementById('main').innerHTML = '<div class="empty">Pa lidhje. <a href="">Rifresko</a></div>'; }
+  });
+}
 
 function toast(t, ms) {
   var el = document.getElementById('toast'); el.textContent = t; el.style.display = 'block';
@@ -133,8 +231,6 @@ function render() {
 }
 
 function flag(id, f, v) {
-  dishes.forEach(function (d) { if (d.id === id) { d[f] = v; if (f === 'today' && !v) d.soldOut = false; } });
-  render();
   call('setFlag', [id, f, v], f === 'soldOut' ? (v ? 'U shënua si e mbaruar' : 'U rikthye në menu') : (v ? 'U shtua në menunë e sotme' : 'U hoq nga menuja e sotme'));
 }
 function edit(id) { editing = dishes.filter(function (d) { return d.id === id; })[0]; render(); window.scrollTo(0, 0); }
@@ -147,8 +243,8 @@ function del() { if (editing && confirm('Të fshihet “' + editing.item + '”?
 function newDay(clear) { if (confirm(clear ? 'Të hiqen të gjitha pjatat nga menuja e sotme?' : 'Të rikthehen të gjitha pjatat si të disponueshme?')) call('newDay', [clear], 'U krye'); }
 function val(id) { return document.getElementById(id).value.replace(/^\s+|\s+$/g, ''); }
 
-if (isApps) google.script.run.withSuccessHandler(function (d) { dishes = d; render(); }).getDishes();
-else if (window.__mock) { dishes = window.__mock.getDishes(); render(); }
+if (window.__mock) { dishes = window.__mock.getDishes(); token = 'x'; document.querySelector('.tabs').style.display = 'flex'; render(); flush = function () { queue = []; }; }
+else if (token) start(); else showLogin();
 </script>
 </body>
 </html>

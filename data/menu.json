@@ -1,0 +1,9 @@
+{
+ "dishes": [
+  {"id": "s1", "section": "Antipasta", "item": "Supa e ditës", "description": "Pyesni kamarierin", "price": "450 L", "today": true, "soldOut": false},
+  {"id": "s2", "section": "Antipasta", "item": "Sallatë greke", "description": "Domate · kastravec · djathë i bardhë", "price": "600 L", "today": true, "soldOut": false},
+  {"id": "s3", "section": "Pjata kryesore", "item": "Levrek në skarë", "description": "Me patate me limon", "price": "1400 L", "today": true, "soldOut": false},
+  {"id": "s4", "section": "Pjata kryesore", "item": "Tavë kosi", "description": "", "price": "1100 L", "today": true, "soldOut": true},
+  {"id": "s5", "section": "Ëmbëlsira", "item": "Bakllava", "description": "", "price": "400 L", "today": true, "soldOut": false}
+ ]
+}

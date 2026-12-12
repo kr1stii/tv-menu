@@ -85,56 +85,25 @@
 <div id="status"></div>
 <script>
 /*
-  TV menu board. Reads a Google Sheet that is "Published to the web" as CSV.
-  Sheet columns (row 1 = headers): Section | Item | Description | Price
-  Special rows: Section = TITLE  -> Item text becomes the big heading
-                Section = NOTE   -> Item text shown at the bottom
-  Share the sheet as "Anyone with the link: Viewer" and paste its normal link
-  below, or add ?sheet=<link> to the page URL. Edits show on the TV within
-  about 15 seconds. (A "Publish to web" CSV link also works, but Google caches
-  that one for up to 5 minutes.)
+  FAME TV menu board. Reads data/menu.json from the GitHub repo (written by
+  the phone dashboard, admin.html) and re-checks it every 20 seconds.
+  Unchanged checks return "304 Not Modified" and don't use GitHub's limits.
+  Shows dishes with today = true; soldOut = true shows "MBAROI".
 */
-var SHEET_CSV_URL = "";
-var REFRESH_SECONDS = 15;
-var CURRENCY = "";   // e.g. "€" or "$"; leave "" if you type it in the sheet
+var SOURCE = "https://api.github.com/repos/kr1stii/tv-menu/contents/data/menu.json?ref=main";
+var REFRESH_SECONDS = 20;
+var CURRENCY = "";   // leave "" if the price already includes it, e.g. "450 L"
 
-var DEMO = "Section,Item,Description,Price\n" +
-  "Antipasta,Supa e ditës,Pyesni kamarierin,450\n" +
-  "Antipasta,Sallatë greke,Domate · kastravec · djathë i bardhë,600\n" +
-  "Pjata kryesore,Levrek në skarë,Me patate me limon,1400\n" +
-  "Pjata kryesore,Tavë kosi,,1100\n" +
-  "Ëmbëlsira,Bakllava,,400\n" +
-  "NOTE,Menu demo · lidhni Google Sheet për ta zëvendësuar,,";
+var DEMO = { dishes: [
+  { section: "Antipasta", item: "Supa e ditës", description: "Pyesni kamarierin", price: "450 L", today: true },
+  { section: "Pjata kryesore", item: "Levrek në skarë", description: "Me patate me limon", price: "1400 L", today: true },
+  { section: "Ëmbëlsira", item: "Bakllava", description: "", price: "400 L", today: true }
+], note: "Menu demo · shtoni pjatat nga telefoni" };
 
 function param(name) {
   var m = new RegExp("[?&]" + name + "=([^&]+)").exec(location.search);
   return m ? decodeURIComponent(m[1]) : "";
 }
-var url = toCsvUrl(param("sheet") || SHEET_CSV_URL);
-
-// Turn a normal Google Sheets link into its live CSV feed (the "Menu" tab).
-function toCsvUrl(u) {
-  var m = /\/spreadsheets\/d\/([a-zA-Z0-9_-]{20,})/.exec(u);
-  if (!m || m[1] === "e") return u;
-  return "https://docs.google.com/spreadsheets/d/" + m[1] + "/gviz/tq?tqx=out:csv&headers=1&sheet=Menu";
-}
-
-function parseCSV(text) {
-  var rows = [], row = [], f = "", q = false, i, c;
-  for (i = 0; i < text.length; i++) {
-    c = text.charAt(i);
-    if (q) {
-      if (c === '"') { if (text.charAt(i + 1) === '"') { f += '"'; i++; } else q = false; }
-      else f += c;
-    } else if (c === '"') q = true;
-    else if (c === ",") { row.push(f); f = ""; }
-    else if (c === "\n") { row.push(f); rows.push(row); row = []; f = ""; }
-    else if (c !== "\r") f += c;
-  }
-  if (f !== "" || row.length) { row.push(f); rows.push(row); }
-  return rows;
-}
-
 function esc(s) {
   return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
@@ -144,21 +113,15 @@ var lastText = "";
 function render(text) {
   if (text === lastText) return;
   lastText = text;
-  var rows = parseCSV(text), sections = [], bySec = {}, title = param("title") || "Menuja e Ditës", note = "";
-  // Find columns by header name, so the dashboard's extra columns just work.
-  var hdr = rows[0] || [], ci = {};
-  for (var h = 0; h < hdr.length; h++) ci[trim(hdr[h]).toLowerCase()] = h;
-  function col(r, name, def) { var i = name in ci ? ci[name] : def; return i < 0 ? "" : trim(rows[r][i]); }
-  var hasToday = "today" in ci;
-  for (var r = 1; r < rows.length; r++) {
-    var sec = col(r, "section", 0), item = col(r, "item", 1), desc = col(r, "description", 2), price = col(r, "price", 3);
-    if (!sec && !item) continue;
-    if (sec.toUpperCase() === "TITLE") { title = item; continue; }
-    if (sec.toUpperCase() === "NOTE") { note = item; continue; }
-    if (hasToday && col(r, "today", -1).toUpperCase() !== "TRUE") continue;
-    var out = col(r, "soldout", -1).toUpperCase() === "TRUE";
+  var data; try { data = JSON.parse(text); } catch (e) { return; }
+  var sections = [], bySec = {}, title = data.title || param("title") || "Menuja e Ditës", note = data.note || "";
+  var all = data.dishes || [];
+  for (var r = 0; r < all.length; r++) {
+    var d = all[r];
+    if (!d.today || !trim(d.item)) continue;
+    var sec = trim(d.section);
     if (!bySec[sec]) { bySec[sec] = []; sections.push(sec); }
-    bySec[sec].push({ item: item, desc: desc, price: price, out: out });
+    bySec[sec].push({ item: trim(d.item), desc: trim(d.description), price: trim(d.price), out: !!d.soldOut });
   }
   var html = "";
   for (var s = 0; s < sections.length; s++) {
@@ -186,14 +149,25 @@ function fit() {
   }
 }
 
+var etag = "", demoShown = false;
 function load() {
-  if (!url) { render(DEMO); status("demo"); return; }
   var x = new XMLHttpRequest();
-  x.open("GET", url + (url.indexOf("?") < 0 ? "?" : "&") + "t=" + new Date().getTime(), true);
+  x.open("GET", param("src") || SOURCE, true);
+  x.setRequestHeader("Accept", "application/vnd.github.raw+json");
+  if (etag) x.setRequestHeader("If-None-Match", etag);
   x.onreadystatechange = function () {
     if (x.readyState !== 4) return;
-    if (x.status === 200 && x.responseText) { render(x.responseText); status("përditësuar " + clock()); }
-    else status("pa internet, po shfaqet menuja e fundit");   // keeps the last good menu on screen
+    if (x.status === 200 && x.responseText) {
+      etag = x.getResponseHeader("ETag") || "";
+      try { localStorage.setItem("fameMenu", x.responseText); } catch (e) {}
+      render(x.responseText); status("përditësuar " + clock());
+    } else if (x.status === 304) {
+      status("përditësuar " + clock());
+    } else if (x.status === 404) {
+      render(JSON.stringify(DEMO)); status("demo");
+    } else {
+      status("pa internet, po shfaqet menuja e fundit");   // keeps the last good menu on screen
+    }
   };
   x.send();
 }
@@ -206,7 +180,9 @@ function showDate() {
   document.getElementById("date").innerHTML = days[d.getDay()] + ", " + d.getDate() + " " + months[d.getMonth()];
 }
 
-showDate(); load();
+showDate();
+try { var saved = localStorage.getItem("fameMenu"); if (saved) render(saved); } catch (e) {}
+load();
 setInterval(load, REFRESH_SECONDS * 1000);
 setInterval(showDate, 600000);
 window.onresize = fit;
