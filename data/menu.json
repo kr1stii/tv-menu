@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-12T15:51:05.185Z",
+ "updated": "2026-12-12T15:51:20.582Z",
  "dishes": [
   {
    "id": "s1",
@@ -25,7 +25,7 @@
    "item": "Levrek në skarë",
    "description": "Me patate me limon",
    "price": "1400 L",
-   "today": false,
+   "today": true,
    "soldOut": false
   },
   {
