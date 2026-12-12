@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-12T11:41:25.335Z",
+ "updated": "2026-12-12T11:41:26.769Z",
  "dishes": [
   {
    "id": "s1",
@@ -34,7 +34,7 @@
    "item": "Tavë kosi",
    "description": "",
    "price": "1100 L",
-   "today": false,
+   "today": true,
    "soldOut": false
   },
   {
