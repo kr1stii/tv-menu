@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+<meta charset="utf-8">
+<base target="_top">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; font-family: -apple-system, system-ui, sans-serif; background: #f5f2ee; color: #222; padding-bottom: 80px; }
+  header { position: sticky; top: 0; background: #1e413b; color: #d8b878; padding: 14px 16px 0; z-index: 2; }
+  header h1 { margin: 0 0 10px; font-size: 20px; font-weight: 600; letter-spacing: .2em; }
+  .tabs { display: flex; }
+  .tabs button { flex: 1; background: none; border: 0; color: #a9b8a8; font-size: 16px; padding: 10px 0 12px; border-bottom: 3px solid transparent; }
+  .tabs button.on { color: #fff; border-color: #d8b878; }
+  main { padding: 12px; }
+  .sec { margin: 18px 4px 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: #8a7a66; }
+  .card { background: #fff; border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; display: flex; align-items: center; gap: 10px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  .card .t { flex: 1; min-width: 0; }
+  .card .n { font-size: 17px; font-weight: 500; }
+  .card .d { font-size: 13px; color: #888; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .p { font-size: 16px; color: #a8741a; font-weight: 600; }
+  .card.out .n { text-decoration: line-through; color: #aaa; }
+  .card.off { opacity: .5; }
+  .btn { border: 0; border-radius: 10px; padding: 9px 12px; font-size: 14px; font-weight: 600; }
+  .fin { background: #fde8e6; color: #c0392b; }
+  .back { background: #e3f4e8; color: #1e7a3c; }
+  .edit { background: #eee; color: #444; }
+  .switch { position: relative; width: 52px; height: 32px; flex: none; }
+  .switch input { display: none; }
+  .switch span { position: absolute; inset: 0; background: #ccc; border-radius: 16px; transition: .2s; }
+  .switch span:before { content: ""; position: absolute; width: 26px; height: 26px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .2s; }
+  .switch input:checked + span { background: #34c759; }
+  .switch input:checked + span:before { transform: translateX(20px); }
+  .empty { text-align: center; color: #999; padding: 40px 20px; }
+  form { background: #fff; border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+  form label { display: block; font-size: 13px; color: #888; margin: 8px 0 4px; }
+  form input { width: 100%; font-size: 16px; padding: 10px; border: 1px solid #ddd; border-radius: 8px; }
+  .row { display: flex; gap: 8px; margin-top: 12px; }
+  .row .btn { flex: 1; padding: 12px; font-size: 16px; }
+  .save { background: #1e413b; color: #d8b878; }
+  .del { background: #fde8e6; color: #c0392b; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 12px 24px; background: #f5f2ee; display: flex; gap: 8px; }
+  .bar .btn { flex: 1; padding: 12px; background: #fff; color: #444; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+  #toast { position: fixed; left: 50%; top: 110px; transform: translateX(-50%); background: #222; color: #fff; padding: 8px 14px; border-radius: 20px; font-size: 14px; display: none; z-index: 5; }
+</style>
+</head>
+<body>
+<header>
+  <h1>FAME · MENUJA</h1>
+  <div class="tabs">
+    <button id="tab-today" class="on" onclick="show('today')">Sot</button>
+    <button id="tab-dishes" onclick="show('dishes')">Të gjitha pjatat</button>
+  </div>
+</header>
+<main id="main"><div class="empty">Duke u ngarkuar…</div></main>
+<div class="bar" id="bar"></div>
+<div id="toast"></div>
+
+<script>
+var dishes = [], tab = 'today', editing = null;
+var isApps = typeof google !== 'undefined' && google.script;
+
+function call(fn, args, msg) {
+  toast('Duke ruajtur…');
+  if (!isApps) { setTimeout(function () { dishes = window.__mock[fn].apply(null, args); done(msg); }, 150); return; }
+  var r = google.script.run.withSuccessHandler(function (d) { dishes = d; done(msg); })
+    .withFailureHandler(function (e) { toast('Gabim: ' + e.message, 4000); });
+  r[fn].apply(r, args);
+}
+function done(msg) { render(); toast(msg || 'U ruajt – TV përditësohet për ~15 sek'); }
+
+function toast(t, ms) {
+  var el = document.getElementById('toast'); el.textContent = t; el.style.display = 'block';
+  clearTimeout(el._t); el._t = setTimeout(function () { el.style.display = 'none'; }, ms || 1800);
+}
+function esc(s) { return String(s || '').replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+function show(t) {
+  tab = t; editing = null;
+  document.getElementById('tab-today').className = t === 'today' ? 'on' : '';
+  document.getElementById('tab-dishes').className = t === 'dishes' ? 'on' : '';
+  render(); window.scrollTo(0, 0);
+}
+
+function grouped(list) {
+  var order = [], by = {};
+  list.forEach(function (d) { var s = d.section || 'Të tjera'; if (!by[s]) { by[s] = []; order.push(s); } by[s].push(d); });
+  return order.map(function (s) { return { name: s, items: by[s] }; });
+}
+
+function render() {
+  var h = '', bar = '';
+  if (tab === 'today') {
+    var on = dishes.filter(function (d) { return d.today; });
+    if (!dishes.length) h = '<div class="empty">Ende nuk ka pjata.<br>Shtojini te “Të gjitha pjatat”.</div>';
+    else {
+      h += '<div class="sec">Në TV tani (' + on.length + ')</div>';
+      if (!on.length) h += '<div class="empty">Asnjë pjatë e zgjedhur. Aktivizoni pjatat më poshtë.</div>';
+      on.forEach(function (d) {
+        h += '<div class="card' + (d.soldOut ? ' out' : '') + '"><div class="t"><div class="n">' + esc(d.item) + '</div><div class="d">' + esc(d.section) + '</div></div>' +
+          (d.soldOut ? '<button class="btn back" onclick="flag(\'' + d.id + '\',\'soldOut\',false)">Riktheje</button>'
+                     : '<button class="btn fin" onclick="flag(\'' + d.id + '\',\'soldOut\',true)">Mbaroi</button>') + '</div>';
+      });
+      grouped(dishes).forEach(function (g) {
+        h += '<div class="sec">' + esc(g.name) + '</div>';
+        g.items.forEach(function (d) {
+          h += '<div class="card' + (d.today ? '' : ' off') + '"><div class="t"><div class="n">' + esc(d.item) + '</div><div class="d">' + esc(d.description) + '</div></div><div class="p">' + esc(d.price) + '</div>' +
+            '<label class="switch"><input type="checkbox"' + (d.today ? ' checked' : '') + ' onchange="flag(\'' + d.id + '\',\'today\',this.checked)"><span></span></label></div>';
+        });
+      });
+    }
+    bar = '<button class="btn" onclick="newDay(false)">Ditë e re: të gjitha gati</button><button class="btn" onclick="newDay(true)">Pastro menunë</button>';
+  } else {
+    var e = editing || {};
+    h += '<form onsubmit="save(event)"><label>Emri i pjatës</label><input id="f-item" required value="' + esc(e.item) + '">' +
+      '<label>Kategoria (p.sh. Antipasta, Pjata kryesore, Pije)</label><input id="f-section" list="secs" value="' + esc(e.section) + '">' +
+      '<datalist id="secs">' + grouped(dishes).map(function (g) { return '<option value="' + esc(g.name) + '">'; }).join('') + '</datalist>' +
+      '<label>Përshkrimi (opsional)</label><input id="f-desc" value="' + esc(e.description) + '">' +
+      '<label>Çmimi</label><input id="f-price" inputmode="decimal" value="' + esc(e.price) + '">' +
+      '<div class="row">' + (editing ? '<button type="button" class="btn del" onclick="del()">Fshije</button><button type="button" class="btn edit" onclick="show(\'dishes\')">Anulo</button>' : '') +
+      '<button class="btn save">' + (editing ? 'Ruaj ndryshimet' : 'Shto pjatën') + '</button></div></form>';
+    grouped(dishes).forEach(function (g) {
+      h += '<div class="sec">' + esc(g.name) + '</div>';
+      g.items.forEach(function (d) {
+        h += '<div class="card"><div class="t"><div class="n">' + esc(d.item) + '</div><div class="d">' + esc(d.description) + '</div></div><div class="p">' + esc(d.price) + '</div>' +
+          '<button class="btn edit" onclick="edit(\'' + d.id + '\')">Ndrysho</button></div>';
+      });
+    });
+  }
+  document.getElementById('main').innerHTML = h;
+  document.getElementById('bar').innerHTML = bar;
+  document.getElementById('bar').style.display = bar ? 'flex' : 'none';
+}
+
+function flag(id, f, v) {
+  dishes.forEach(function (d) { if (d.id === id) { d[f] = v; if (f === 'today' && !v) d.soldOut = false; } });
+  render();
+  call('setFlag', [id, f, v], f === 'soldOut' ? (v ? 'U shënua si e mbaruar' : 'U rikthye në menu') : (v ? 'U shtua në menunë e sotme' : 'U hoq nga menuja e sotme'));
+}
+function edit(id) { editing = dishes.filter(function (d) { return d.id === id; })[0]; render(); window.scrollTo(0, 0); }
+function save(ev) {
+  ev.preventDefault();
+  var d = { id: editing ? editing.id : '', item: val('f-item'), section: val('f-section'), description: val('f-desc'), price: val('f-price') };
+  editing = null; call('saveDish', [d], 'Pjata u ruajt');
+}
+function del() { if (editing && confirm('Të fshihet “' + editing.item + '”?')) { var id = editing.id; editing = null; call('deleteDish', [id], 'U fshi'); } }
+function newDay(clear) { if (confirm(clear ? 'Të hiqen të gjitha pjatat nga menuja e sotme?' : 'Të rikthehen të gjitha pjatat si të disponueshme?')) call('newDay', [clear], 'U krye'); }
+function val(id) { return document.getElementById(id).value.replace(/^\s+|\s+$/g, ''); }
+
+if (isApps) google.script.run.withSuccessHandler(function (d) { dishes = d; render(); }).getDishes();
+else if (window.__mock) { dishes = window.__mock.getDishes(); render(); }
+</script>
+</body>
+</html>
