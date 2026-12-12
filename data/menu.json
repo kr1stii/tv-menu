@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-12T15:51:20.582Z",
+ "updated": "2026-12-12T15:51:28.366Z",
  "dishes": [
   {
    "id": "s1",
@@ -43,7 +43,7 @@
    "item": "Bakllava",
    "description": "",
    "price": "400 L",
-   "today": false,
+   "today": true,
    "soldOut": false
   }
  ]
