@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-12T11:40:41.285Z",
+ "updated": "2026-12-12T11:40:43.805Z",
  "dishes": [
   {
    "id": "s1",
@@ -7,7 +7,7 @@
    "item": "Supa e ditës",
    "description": "Pyesni kamarierin",
    "price": "450 L",
-   "today": true,
+   "today": false,
    "soldOut": false
   },
   {
