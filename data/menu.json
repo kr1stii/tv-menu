@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-12T11:40:49.167Z",
+ "updated": "2026-12-12T11:40:50.499Z",
  "dishes": [
   {
    "id": "s1",
@@ -34,7 +34,7 @@
    "item": "Tavë kosi",
    "description": "",
    "price": "1100 L",
-   "today": true,
+   "today": false,
    "soldOut": false
   },
   {
@@ -43,7 +43,7 @@
    "item": "Bakllava",
    "description": "",
    "price": "400 L",
-   "today": true,
+   "today": false,
    "soldOut": false
   }
  ]
