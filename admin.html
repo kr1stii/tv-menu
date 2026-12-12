@@ -138,20 +138,74 @@ var ops = {
   newDay: function (clear) { dishes.forEach(function (d) { d.soldOut = false; if (clear) d.today = false; }); }
 };
 
+// ---- Password lock -------------------------------------------------------
+// data/key.json holds the GitHub code encrypted with the owner's password
+// (PBKDF2 + AES-GCM). The password itself is never stored or uploaded.
+var KEY_URL = 'https://api.github.com/repos/' + REPO + '/contents/data/key.json?ref=main';
+var keyFile = null;
+function bytes(b64) { return Uint8Array.from(atob(b64), function (c) { return c.charCodeAt(0); }); }
+function b64(buf) { return btoa(String.fromCharCode.apply(null, new Uint8Array(buf))); }
+function deriveKey(pw, salt) {
+  return crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']).then(function (k) {
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: salt, iterations: 600000, hash: 'SHA-256' }, k, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  });
+}
+function encryptToken(tok, pw) {
+  var salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  return deriveKey(pw, salt).then(function (k) { return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, k, new TextEncoder().encode(tok)); })
+    .then(function (ct) { return { v: 1, salt: b64(salt), iv: b64(iv), data: b64(ct) }; });
+}
+function decryptToken(f, pw) {
+  return deriveKey(pw, bytes(f.salt)).then(function (k) { return crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(f.iv) }, k, bytes(f.data)); })
+    .then(function (pt) { return new TextDecoder().decode(pt); });
+}
+
 function showLogin() {
   document.getElementById('logoutBtn').style.display = 'none';
   document.querySelector('.tabs').style.display = 'none';
   document.getElementById('bar').style.display = 'none';
-  document.getElementById('main').innerHTML = '<div class="login"><p><b>Mirë se vini!</b> Ky aplikacion ruan menunë në GitHub-in tuaj dhe televizori e lexon prej andej.</p>' +
-    '<p>Ngjisni këtu <b>kodin e hyrjes</b> (GitHub token). Duhet vetëm një herë në këtë telefon.</p>' +
-    '<input id="tok" type="password" autocomplete="off" placeholder="github_pat_…">' +
-    '<button class="btn save" onclick="login()">Hyr</button></div>';
+  document.getElementById('main').innerHTML = '<div class="empty">Duke u ngarkuar…</div>';
+  fetch(KEY_URL + '&t=' + Date.now(), { headers: { 'Accept': 'application/vnd.github.raw+json' }, cache: 'no-store' })
+    .then(function (r) { if (r.status === 404) return null; if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(function (f) { keyFile = f; f && f.data ? showPassword() : showSetup(); })
+    .catch(function () { document.getElementById('main').innerHTML = '<div class="empty">Pa lidhje. <a href="">Rifresko</a></div>'; });
 }
-function login() {
-  token = document.getElementById('tok').value.replace(/^\s+|\s+$/g, '');
-  if (!token) return;
-  toast('Duke kontrolluar…');
-  start();
+function showPassword() {
+  document.getElementById('main').innerHTML = '<form class="login" onsubmit="unlock(event)"><p><b>Mirë se vini!</b> Shkruani fjalëkalimin.</p>' +
+    '<input id="pw" type="password" autocomplete="current-password" placeholder="Fjalëkalimi">' +
+    '<button class="btn save">Hyr</button></form>';
+  document.getElementById('pw').focus();
+}
+function unlock(ev) {
+  ev.preventDefault();
+  var pw = document.getElementById('pw').value;
+  if (!pw) return;
+  toast('Duke kontrolluar…', 10000);
+  decryptToken(keyFile, pw).then(function (t) { token = t; start(); })
+    .catch(function () { toast('Fjalëkalim i gabuar', 3000); });
+}
+function showSetup() {
+  document.getElementById('main').innerHTML = '<form class="login" onsubmit="setup(event)"><p><b>Konfigurimi i parë</b> (vetëm një herë).</p>' +
+    '<p>1. Ngjisni kodin e GitHub (fillon me <i>github_pat_</i>).</p><input id="tok" type="password" autocomplete="off" placeholder="github_pat_…">' +
+    '<p>2. Zgjidhni fjalëkalimin që do përdorni çdo herë.</p><input id="pw1" type="password" autocomplete="new-password" placeholder="Fjalëkalimi">' +
+    '<input id="pw2" type="password" autocomplete="new-password" placeholder="Përsëriteni fjalëkalimin">' +
+    '<button class="btn save">Ruaj dhe hyr</button></form>';
+}
+function setup(ev) {
+  ev.preventDefault();
+  var tok = document.getElementById('tok').value.replace(/^\s+|\s+$/g, ''), p1 = document.getElementById('pw1').value, p2 = document.getElementById('pw2').value;
+  if (!tok || !p1) return;
+  if (p1 !== p2) { toast('Fjalëkalimet nuk përputhen', 3000); return; }
+  if (p1.length < 8) { toast('Fjalëkalimi duhet të ketë të paktën 8 shkronja', 3000); return; }
+  token = tok; toast('Duke ruajtur…', 15000);
+  encryptToken(tok, p1).then(function (enc) {
+    return fetch(KEY_URL.split('?')[0], { method: 'PUT', headers: { 'Authorization': 'Bearer ' + tok, 'Accept': 'application/vnd.github+json' },
+      body: JSON.stringify({ message: 'Dashboard password set', branch: 'main', content: b64enc(JSON.stringify(enc)) }) });
+  }).then(function (r) {
+    if (r.status === 401 || r.status === 403 || r.status === 404) throw new Error('auth');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    start();
+  }).catch(function (e) { token = ''; toast(e.message === 'auth' ? 'Kodi i GitHub nuk punon. Kontrolloni lejet (Contents: Read and write).' : 'Nuk u ruajt. Provoni përsëri.', 5000); });
 }
 function logout() { localStorage.removeItem('fameToken'); token = ''; showLogin(); }
 function start() {

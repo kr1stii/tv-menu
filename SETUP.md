@@ -9,8 +9,11 @@
 3. Repository access: **Only select repositories** > `tv-menu`.
 4. Permissions > Repository permissions > **Contents: Read and write**.
 5. **Generate token** dhe kopjoni kodin (fillon me `github_pat_`).
-6. Hapni https://kr1stii.github.io/tv-menu/admin.html, ngjisni kodin dhe prekni **Hyr**.
+6. Hapni https://kr1stii.github.io/tv-menu/admin.html. Herën e parë ju kërkon:
+   ngjisni kodin dhe zgjidhni **fjalëkalimin** tuaj, pastaj **Ruaj dhe hyr**.
+   Kodi ruhet i koduar me fjalëkalimin tuaj. Fjalëkalimi nuk ruhet askund.
 7. Prekni **Share > Add to Home Screen**. Tani keni aplikacionin "FAME Menu".
+8. Nga çdo telefon tjetër: hapni linkun dhe shkruani vetëm fjalëkalimin.
 
 ## 2. Televizori (Android TV, një herë)
 1. Instaloni një shfletues kiosk nga Play Store (p.sh. Fully Kiosk Browser).
