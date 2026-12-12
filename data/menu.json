@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-12T11:40:39.793Z",
+ "updated": "2026-12-12T11:40:41.285Z",
  "dishes": [
   {
    "id": "s1",
@@ -17,7 +17,7 @@
    "description": "Domate · kastravec · djathë i bardhë",
    "price": "600 L",
    "today": true,
-   "soldOut": true
+   "soldOut": false
   },
   {
    "id": "s3",
@@ -26,7 +26,7 @@
    "description": "Me patate me limon",
    "price": "1400 L",
    "today": true,
-   "soldOut": true
+   "soldOut": false
   },
   {
    "id": "s4",
@@ -35,7 +35,7 @@
    "description": "",
    "price": "1100 L",
    "today": true,
-   "soldOut": true
+   "soldOut": false
   },
   {
    "id": "s5",
@@ -44,7 +44,7 @@
    "description": "",
    "price": "400 L",
    "today": true,
-   "soldOut": true
+   "soldOut": false
   }
  ]
 }
